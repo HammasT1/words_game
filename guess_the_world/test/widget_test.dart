@@ -1,17 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:guess_the_world/confetti.dart';
 import 'package:guess_the_world/difficulty.dart';
 import 'package:guess_the_world/game_screen.dart';
+import 'package:guess_the_world/game_sounds.dart';
+import 'package:guess_the_world/main.dart';
 import 'package:guess_the_world/word_categories.dart';
 import 'package:guess_the_world/word_manager.dart';
 
-Future<WordManager> _startGame(WidgetTester tester) async {
+/// Records the sounds instead of playing them.
+class _FakeSounds extends GameSounds {
+  final played = <GameSound>[];
+
+  @override
+  Future<void> play(GameSound sound) async {
+    if (!muted) played.add(sound);
+  }
+}
+
+String _wrongLetter(WordManager words) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    .split('')
+    .firstWhere((letter) =>
+        !words.currentWord.contains(letter) &&
+        !words.usedLetters.contains(letter));
+
+Future<WordManager> _startGame(WidgetTester tester, [GameSounds? sounds]) async {
   tester.view.physicalSize = const Size(320, 640);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final words = WordManager()..difficulty = Difficulty.hard;
-  await tester.pumpWidget(MaterialApp(home: GameScreen(wordManager: words)));
+  await tester.pumpWidget(MaterialApp(
+    home: GameScreen(wordManager: words, sounds: sounds ?? _FakeSounds()),
+  ));
   return words;
 }
 
@@ -123,7 +144,9 @@ void main() {
     })
       ..difficulty = Difficulty.medium
       ..selectedCategory = 'Fruits';
-    await tester.pumpWidget(MaterialApp(home: GameScreen(wordManager: words)));
+    await tester.pumpWidget(MaterialApp(
+      home: GameScreen(wordManager: words, sounds: _FakeSounds()),
+    ));
     ElevatedButton button(String letter) => tester.widget(_key(letter));
     Color? color(String letter) =>
         button(letter).style!.backgroundColor!.resolve({WidgetState.disabled});
@@ -205,5 +228,71 @@ void main() {
             reason: '$category ${difficulty.label}');
       }
     }
+  });
+
+  testWidgets('winning plays the win sound and shows confetti', (tester) async {
+    final sounds = _FakeSounds();
+    final words = await _startGame(tester, sounds);
+    final letters = words.currentWord.split('').toSet();
+    for (final letter in letters) {
+      await _guess(tester, letter);
+    }
+    expect(sounds.played, [
+      for (var i = 1; i < letters.length; i++) GameSound.correct,
+      GameSound.win,
+    ]);
+    expect(find.byType(Confetti), findsOneWidget);
+
+    // Confetti must not block the button.
+    await tester.tap(find.text('Play Again'));
+    await _settle(tester);
+    expect(find.byType(Confetti), findsNothing);
+  });
+
+  testWidgets('losing plays the lose sound without confetti', (tester) async {
+    final sounds = _FakeSounds();
+    final words = await _startGame(tester, sounds);
+    for (var i = 0; i < 3; i++) {
+      await _guess(tester, _wrongLetter(words));
+    }
+    expect(sounds.played, [GameSound.wrong, GameSound.wrong, GameSound.lose]);
+    expect(find.text('You Lose!'), findsOneWidget);
+    expect(find.byType(Confetti), findsNothing);
+  });
+
+  testWidgets('a wrong guess shakes the word and then settles', (tester) async {
+    final words = await _startGame(tester);
+    final box = find.byType(FittedBox);
+    final start = tester.getCenter(box).dx;
+
+    await tester.tap(_key(_wrongLetter(words)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getCenter(box).dx, isNot(closeTo(start, 1)));
+    await _settle(tester);
+    expect(tester.getCenter(box).dx, closeTo(start, 0.01));
+  });
+
+  testWidgets('the sound button mutes the game', (tester) async {
+    final sounds = _FakeSounds();
+    final words = await _startGame(tester, sounds);
+    await tester.tap(find.byTooltip('Turn sound off'));
+    await _settle(tester);
+    await _guess(tester, _wrongLetter(words));
+    expect(sounds.played, isEmpty);
+    expect(find.byTooltip('Turn sound on'), findsOneWidget);
+  });
+
+  testWidgets('dark mode follows the phone and can be switched', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(const MyApp());
+    Brightness brightness() =>
+        Theme.of(tester.element(find.byType(GameScreen))).brightness;
+    expect(brightness(), Brightness.dark);
+
+    await tester.tap(find.byTooltip('Use light mode'));
+    await _settle(tester);
+    expect(brightness(), Brightness.light);
   });
 }

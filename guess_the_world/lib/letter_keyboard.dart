@@ -18,6 +18,7 @@ class LetterKeyboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: Column(
@@ -28,7 +29,7 @@ class LetterKeyboard extends StatelessWidget {
               children: [
                 // Centers the shorter last row under the others.
                 if (row.length < 7) const Spacer(),
-                for (final letter in row.split('')) Expanded(child: _buildKey(letter)),
+                for (final letter in row.split('')) Expanded(child: _buildKey(letter, dark)),
                 if (row.length < 7) const Spacer(),
               ],
             ),
@@ -37,15 +38,15 @@ class LetterKeyboard extends StatelessWidget {
     );
   }
 
-  Widget _buildKey(String letter) {
+  Widget _buildKey(String letter, bool dark) {
     return Padding(
       padding: const EdgeInsets.all(3),
       child: ElevatedButton(
         key: ValueKey('key-$letter'),
         onPressed: usedLetters.contains(letter) ? null : () => onLetter(letter),
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.blue[900],
+          backgroundColor: dark ? Colors.blueGrey[700] : Colors.white,
+          foregroundColor: dark ? Colors.white : Colors.blue[900],
           disabledBackgroundColor: word.contains(letter) ? Colors.green[700] : Colors.red[700],
           disabledForegroundColor: Colors.white,
           minimumSize: const Size(0, 44),

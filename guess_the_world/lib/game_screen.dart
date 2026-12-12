@@ -1,24 +1,39 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
+import 'dart:math';
+import 'confetti.dart';
 import 'difficulty.dart';
+import 'game_sounds.dart';
 import 'letter_keyboard.dart';
 import 'word_manager.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.wordManager});
+  const GameScreen({super.key, this.wordManager, this.sounds, this.onDarkModeChanged});
 
   /// Supplies the words; tests pass their own to control them.
   final WordManager? wordManager;
+
+  /// Plays the sound effects; tests pass their own to record them.
+  final GameSounds? sounds;
+
+  /// Called with the new value when the player taps the dark mode button.
+  final ValueChanged<bool>? onDarkModeChanged;
 
   @override
   _GameScreenState createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
+class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late final WordManager _wordManager = widget.wordManager ?? WordManager();
+  late final GameSounds _sounds = widget.sounds ?? GameSounds();
   late int _attemptsLeft = _wordManager.difficulty.attempts;
   late AnimationController _controllerAnimation;
   late Animation<double> _animation;
+  late final AnimationController _shakeController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+  );
 
   @override
   void initState() {
@@ -34,6 +49,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _controllerAnimation.dispose();
+    _shakeController.dispose();
+    if (widget.sounds == null) _sounds.dispose();
     super.dispose();
   }
 
@@ -42,11 +59,11 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   void _guessLetter(String letter) {
     // Ignore fast extra taps made before the screen has updated.
     if (_isRoundOver || _wordManager.usedLetters.contains(letter)) return;
+    final correct = _wordManager.checkGuess(letter);
     setState(() {
-      if (!_wordManager.checkGuess(letter)) {
-        _attemptsLeft--;
-      }
+      if (!correct) _attemptsLeft--;
     });
+    _playFeedback(correct: correct);
     _checkRoundOver();
     _triggerBounce();
   }
@@ -56,31 +73,58 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     setState(() {
       _wordManager.showHint();
     });
+    _playFeedback(correct: true);
     _checkRoundOver();
     _triggerBounce();
   }
 
+  void _playFeedback({required bool correct}) {
+    if (correct) {
+      HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+      if (!MediaQuery.disableAnimationsOf(context)) _shakeController.forward(from: 0);
+    }
+    _sounds.play(switch ((_isRoundOver, correct)) {
+      (true, true) => GameSound.win,
+      (true, false) => GameSound.lose,
+      (false, true) => GameSound.correct,
+      (false, false) => GameSound.wrong,
+    });
+  }
+
+  void _toggleSound() {
+    setState(() => _sounds.muted = !_sounds.muted);
+    if (_sounds.muted) _sounds.stop();
+  }
+
   void _checkRoundOver() {
     if (_wordManager.isSolved) {
-      _showDialog('You Win!', 'Congratulations, you guessed the word!');
+      _showDialog('You Win!', 'Congratulations, you guessed the word!', confetti: true);
     } else if (_attemptsLeft <= 0) {
       _showDialog('You Lose!', 'The word was ${_wordManager.currentWord}.');
     }
   }
 
-  Future<void> _showDialog(String title, String message) async {
+  Future<void> _showDialog(String title, String message, {bool confetti = false}) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue[900])),
-        content: Text(message, style: const TextStyle(color: Colors.black87)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Play Again', style: TextStyle(color: Colors.blue[700])),
+      builder: (context) => Stack(
+        children: [
+          AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: _accentColor)),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text('Play Again', style: TextStyle(color: _accentColor)),
+              ),
+            ],
           ),
+          if (confetti && !MediaQuery.disableAnimationsOf(context))
+            const Positioned.fill(child: Confetti()),
         ],
       ),
     );
@@ -106,6 +150,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     _wordManager.difficulty = difficulty;
     _startRound();
   }
+
+  bool get _isDark => Theme.of(context).brightness == Brightness.dark;
+
+  Color get _accentColor => _isDark ? Colors.blue[200]! : Colors.blue[900]!;
 
   Widget _buildDifficultyPicker() {
     return SegmentedButton<Difficulty>(
@@ -151,6 +199,20 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         backgroundColor: Colors.blue[800],
         elevation: 4,
         shadowColor: Colors.black26,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: _sounds.muted ? 'Turn sound on' : 'Turn sound off',
+            icon: Icon(_sounds.muted ? Icons.volume_off : Icons.volume_up),
+            onPressed: _toggleSound,
+          ),
+          if (widget.onDarkModeChanged != null)
+            IconButton(
+              tooltip: _isDark ? 'Use light mode' : 'Use dark mode',
+              icon: Icon(_isDark ? Icons.light_mode : Icons.dark_mode),
+              onPressed: () => widget.onDarkModeChanged!(!_isDark),
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -183,47 +245,59 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                     const SizedBox(height: 12),
                     Text(
                       'Category: ${_wordManager.currentCategory}',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.blue[900]),
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: _accentColor),
                     ),
                     const SizedBox(height: 20),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.blue[200]!, Colors.blue[400]!],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                    AnimatedBuilder(
+                      animation: _shakeController,
+                      builder: (context, child) {
+                        final t = _shakeController.value;
+                        return Transform.translate(
+                          offset: Offset(sin(t * pi * 6) * 10 * (1 - t), 0),
+                          child: child,
+                        );
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: _isDark
+                                ? [Colors.blue[800]!, Colors.blue[900]!]
+                                : [Colors.blue[200]!, Colors.blue[400]!],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(color: Colors.blue[700]!.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 4)),
+                          ],
                         ),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(color: Colors.blue[700]!.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 4)),
-                        ],
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: _wordManager.displayWord.map((letter) => Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6.0),
-                            child: Container(
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.blue[700]!, width: 2),
-                                boxShadow: [BoxShadow(color: Colors.grey.withOpacity(0.3), blurRadius: 4)],
-                              ),
-                              child: Center(
-                                child: Text(
-                                  letter,
-                                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blue[900]),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: _wordManager.displayWord.map((letter) => Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                              child: Container(
+                                width: 50,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  color: _isDark ? Colors.grey[900] : Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.blue[700]!, width: 2),
+                                  boxShadow: [BoxShadow(color: Colors.grey.withOpacity(0.3), blurRadius: 4)],
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    letter,
+                                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: _accentColor),
+                                  ),
                                 ),
                               ),
-                            ),
-                          )).toList(),
+                            )).toList(),
+                          ),
                         ),
                       ),
                     ),

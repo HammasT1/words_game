@@ -5,8 +5,20 @@ void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  // Follows the phone's setting until the player picks a theme.
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void _setDarkMode(bool dark) {
+    setState(() => _themeMode = dark ? ThemeMode.dark : ThemeMode.light);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +31,14 @@ class MyApp extends StatelessWidget {
           headlineSmall: TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.bold),
         ),
       ),
-      home: const GameScreen(),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.blue,
+          brightness: Brightness.dark,
+        ),
+      ),
+      themeMode: _themeMode,
+      home: GameScreen(onDarkModeChanged: _setDarkMode),
       debugShowCheckedModeBanner: false,
     );
   }
