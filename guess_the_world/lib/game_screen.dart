@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'letter_keyboard.dart';
 import 'word_manager.dart';
 
 class GameScreen extends StatefulWidget {
@@ -14,8 +15,6 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
   late final WordManager _wordManager = widget.wordManager ?? WordManager();
-  final TextEditingController _controller = TextEditingController();
-  String _input = '';
   int _attemptsLeft = 3;
   late AnimationController _controllerAnimation;
   late Animation<double> _animation;
@@ -34,22 +33,25 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _controllerAnimation.dispose();
-    _controller.dispose();
     super.dispose();
   }
 
-  void _checkGuess() {
+  bool get _isRoundOver => _wordManager.isSolved || _attemptsLeft <= 0;
+
+  void _guessLetter(String letter) {
+    // Ignore fast extra taps made before the screen has updated.
+    if (_isRoundOver || _wordManager.usedLetters.contains(letter)) return;
     setState(() {
-      if (!_wordManager.checkGuess(_input.toUpperCase())) {
+      if (!_wordManager.checkGuess(letter)) {
         _attemptsLeft--;
       }
     });
     _checkRoundOver();
-    _controller.clear();
     _triggerBounce();
   }
 
   void _showHint() {
+    if (_isRoundOver) return;
     setState(() {
       _wordManager.showHint();
     });
@@ -90,7 +92,6 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     setState(() {
       _wordManager.newWord();
       _attemptsLeft = 3;
-      _controller.clear();
     });
   }
 
@@ -208,57 +209,24 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                       ),
                     ),
                     const SizedBox(height: 30),
-                    AnimatedOpacity(
-                      opacity: _controller.text.isEmpty ? 0.5 : 1.0,
-                      duration: const Duration(milliseconds: 300),
-                      child: TextField(
-                        controller: _controller,
-                        decoration: InputDecoration(
-                          labelText: 'Enter a letter',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          filled: true,
-                          fillColor: Colors.white,
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: Colors.blue[700]!, width: 2),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onChanged: (value) => setState(() => _input = value),
-                        textCapitalization: TextCapitalization.characters,
-                        maxLength: 1,
-                      ),
+                    LetterKeyboard(
+                      word: _wordManager.currentWord,
+                      usedLetters: _wordManager.usedLetters,
+                      onLetter: _guessLetter,
                     ),
                     const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        AnimatedOpacity(
-                          opacity: _controller.text.isNotEmpty ? 1.0 : 0.5,
-                          duration: const Duration(milliseconds: 300),
-                          child: ElevatedButton(
-                            onPressed: _controller.text.isNotEmpty ? _checkGuess : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue[700],
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text('Guess', style: TextStyle(color: Colors.white, fontSize: 16)),
-                          ),
+                    AnimatedOpacity(
+                      opacity: _wordManager.displayWord.contains('_') ? 1.0 : 0.5,
+                      duration: const Duration(milliseconds: 300),
+                      child: ElevatedButton(
+                        onPressed: _wordManager.displayWord.contains('_') ? _showHint : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green[700],
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        AnimatedOpacity(
-                          opacity: _wordManager.displayWord.contains('_') ? 1.0 : 0.5,
-                          duration: const Duration(milliseconds: 300),
-                          child: ElevatedButton(
-                            onPressed: _wordManager.displayWord.contains('_') ? _showHint : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.green[700],
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text('Hint', style: TextStyle(color: Colors.white, fontSize: 16)),
-                          ),
-                        ),
-                      ],
+                        child: const Text('Hint', style: TextStyle(color: Colors.white, fontSize: 16)),
+                      ),
                     ),
                   ],
                 ),

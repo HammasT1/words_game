@@ -13,10 +13,12 @@ class WordManager {
   String _currentCategory = '';
   String _currentWord = '';
   List<String> _displayWord = [];
+  final Set<String> _usedLetters = {};
 
   String get currentCategory => _currentCategory;
   String get currentWord => _currentWord;
   List<String> get displayWord => _displayWord;
+  Set<String> get usedLetters => _usedLetters;
   bool get isSolved => _displayWord.join() == _currentWord;
 
   void newWord() {
@@ -31,10 +33,12 @@ class WordManager {
     _currentCategory = next.category;
     _currentWord = next.word;
     _displayWord = List.filled(_currentWord.length, '_');
+    _usedLetters.clear();
   }
 
   /// Reveals every match for [guess] and returns whether it is in the word.
   bool checkGuess(String guess) {
+    _usedLetters.add(guess);
     bool correct = false;
     for (int i = 0; i < _currentWord.length; i++) {
       if (_currentWord[i] == guess) {
@@ -45,10 +49,11 @@ class WordManager {
     return correct;
   }
 
+  /// Reveals the first hidden letter everywhere it appears in the word.
   void showHint() {
     int hiddenIndex = _displayWord.indexOf('_');
     if (hiddenIndex != -1) {
-      _displayWord[hiddenIndex] = _currentWord[hiddenIndex];
+      checkGuess(_currentWord[hiddenIndex]);
     }
   }
 }

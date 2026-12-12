@@ -20,10 +20,10 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
+Finder _key(String letter) => find.byKey(ValueKey('key-$letter'));
+
 Future<void> _guess(WidgetTester tester, String letter) async {
-  await tester.enterText(find.byType(TextField), letter);
-  await tester.pump();
-  await tester.tap(find.text('Guess'));
+  await tester.tap(_key(letter));
   await _settle(tester);
 }
 
@@ -88,9 +88,9 @@ void main() {
     expect(words.displayWord, everyElement('_'));
   });
 
-  testWidgets('the layout fits with the phone keyboard open', (tester) async {
+  testWidgets('the layout fits a small phone in landscape', (tester) async {
     await _startGame(tester);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    tester.view.physicalSize = const Size(568, 320);
     await _settle(tester);
     expect(tester.takeException(), isNull);
   });
@@ -110,5 +110,57 @@ void main() {
     final all = wordCategories.values.expand((words) => words).toList();
     expect(all, everyElement(matches(RegExp(r'^[A-Z]{4,8}$'))));
     expect(all.toSet().length, all.length);
+  });
+
+  testWidgets('used letters turn green or red and reset next round',
+      (tester) async {
+    final words = WordManager(categories: const {
+      'Fruits': ['BANANA'],
+      'Animals': ['TIGER'],
+    })
+      ..selectedCategory = 'Fruits';
+    await tester.pumpWidget(MaterialApp(home: GameScreen(wordManager: words)));
+    ElevatedButton button(String letter) => tester.widget(_key(letter));
+    Color? color(String letter) =>
+        button(letter).style!.backgroundColor!.resolve({WidgetState.disabled});
+
+    await _guess(tester, 'A');
+    await _guess(tester, 'Z');
+    expect(button('A').onPressed, isNull);
+    expect(color('A'), Colors.green[700]);
+    expect(button('Z').onPressed, isNull);
+    expect(color('Z'), Colors.red[700]);
+    expect(button('B').onPressed, isNotNull);
+
+    // Tapping a used letter again costs nothing.
+    await _guess(tester, 'Z');
+    expect(find.text('Attempts Left: 2'), findsOneWidget);
+
+    await tester.tap(find.text('Animals'));
+    await _settle(tester);
+    expect(button('A').onPressed, isNotNull);
+    expect(button('Z').onPressed, isNotNull);
+  });
+
+  testWidgets('fast double taps count once', (tester) async {
+    final words = await _startGame(tester);
+    final wrong = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+        .split('')
+        .firstWhere((letter) => !words.currentWord.contains(letter));
+    await tester.tap(_key(wrong));
+    await tester.tap(_key(wrong));
+    await _settle(tester);
+    expect(find.text('Attempts Left: 2'), findsOneWidget);
+  });
+
+  test('a hint reveals every copy of the letter and marks it used', () {
+    final words = WordManager(categories: const {
+      'Fruits': ['BANANA'],
+    })
+      ..newWord()
+      ..showHint()
+      ..showHint();
+    expect(words.displayWord.join(), 'BA_A_A');
+    expect(words.usedLetters, {'B', 'A'});
   });
 }
