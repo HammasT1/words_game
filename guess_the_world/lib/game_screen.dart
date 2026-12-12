@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'difficulty.dart';
 import 'letter_keyboard.dart';
 import 'word_manager.dart';
 
@@ -15,7 +16,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
   late final WordManager _wordManager = widget.wordManager ?? WordManager();
-  int _attemptsLeft = 3;
+  late int _attemptsLeft = _wordManager.difficulty.attempts;
   late AnimationController _controllerAnimation;
   late Animation<double> _animation;
 
@@ -91,7 +92,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   void _startRound() {
     setState(() {
       _wordManager.newWord();
-      _attemptsLeft = 3;
+      _attemptsLeft = _wordManager.difficulty.attempts;
     });
   }
 
@@ -99,6 +100,23 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     if (category == _wordManager.selectedCategory) return;
     _wordManager.selectedCategory = category;
     _startRound();
+  }
+
+  void _selectDifficulty(Difficulty difficulty) {
+    _wordManager.difficulty = difficulty;
+    _startRound();
+  }
+
+  Widget _buildDifficultyPicker() {
+    return SegmentedButton<Difficulty>(
+      showSelectedIcon: false,
+      segments: [
+        for (final difficulty in Difficulty.values)
+          ButtonSegment(value: difficulty, label: Text(difficulty.label)),
+      ],
+      selected: {_wordManager.difficulty},
+      onSelectionChanged: (selection) => _selectDifficulty(selection.single),
+    );
   }
 
   Widget _buildCategoryPicker() {
@@ -137,6 +155,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       body: Column(
         children: [
           _buildCategoryPicker(),
+          _buildDifficultyPicker(),
           Expanded(
             child: Center(
               child: SingleChildScrollView(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:guess_the_world/difficulty.dart';
 import 'package:guess_the_world/game_screen.dart';
 import 'package:guess_the_world/word_categories.dart';
 import 'package:guess_the_world/word_manager.dart';
@@ -9,7 +10,7 @@ Future<WordManager> _startGame(WidgetTester tester) async {
   tester.view.physicalSize = const Size(320, 640);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final words = WordManager();
+  final words = WordManager()..difficulty = Difficulty.hard;
   await tester.pumpWidget(MaterialApp(home: GameScreen(wordManager: words)));
   return words;
 }
@@ -23,11 +24,13 @@ Future<void> _settle(WidgetTester tester) async {
 Finder _key(String letter) => find.byKey(ValueKey('key-$letter'));
 
 Future<void> _guess(WidgetTester tester, String letter) async {
+  await tester.ensureVisible(_key(letter));
   await tester.tap(_key(letter));
   await _settle(tester);
 }
 
 Future<void> _hint(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Hint'));
   await tester.tap(find.text('Hint'));
   await _settle(tester);
 }
@@ -116,8 +119,9 @@ void main() {
       (tester) async {
     final words = WordManager(categories: const {
       'Fruits': ['BANANA'],
-      'Animals': ['TIGER'],
+      'Animals': ['RABBIT'],
     })
+      ..difficulty = Difficulty.medium
       ..selectedCategory = 'Fruits';
     await tester.pumpWidget(MaterialApp(home: GameScreen(wordManager: words)));
     ElevatedButton button(String letter) => tester.widget(_key(letter));
@@ -134,7 +138,7 @@ void main() {
 
     // Tapping a used letter again costs nothing.
     await _guess(tester, 'Z');
-    expect(find.text('Attempts Left: 2'), findsOneWidget);
+    expect(find.text('Attempts Left: 3'), findsOneWidget);
 
     await tester.tap(find.text('Animals'));
     await _settle(tester);
@@ -157,10 +161,49 @@ void main() {
     final words = WordManager(categories: const {
       'Fruits': ['BANANA'],
     })
+      ..difficulty = Difficulty.medium
       ..newWord()
       ..showHint()
       ..showHint();
     expect(words.displayWord.join(), 'BA_A_A');
     expect(words.usedLetters, {'B', 'A'});
+  });
+
+  testWidgets('each difficulty sets the attempts and word length',
+      (tester) async {
+    final words = await _startGame(tester);
+    for (final (label, attempts, lengths) in [
+      ('Easy', 6, [4, 5]),
+      ('Medium', 4, [6]),
+      ('Hard', 3, [7, 8]),
+    ]) {
+      await tester.tap(find.text(label));
+      await _settle(tester);
+      expect(find.text('Attempts Left: $attempts'), findsOneWidget);
+      expect(lengths, contains(words.currentWord.length));
+      expect(words.displayWord, everyElement('_'));
+    }
+  });
+
+  testWidgets('the next round keeps the chosen difficulty', (tester) async {
+    final words = await _startGame(tester);
+    await tester.tap(find.text('Medium'));
+    await _settle(tester);
+    for (final letter in words.currentWord.split('').toSet()) {
+      await _guess(tester, letter);
+    }
+    await tester.tap(find.text('Play Again'));
+    await _settle(tester);
+    expect(find.text('Attempts Left: 4'), findsOneWidget);
+    expect(words.currentWord.length, 6);
+  });
+
+  test('every category has at least 6 words for each difficulty', () {
+    for (final MapEntry(key: category, value: words) in wordCategories.entries) {
+      for (final difficulty in Difficulty.values) {
+        expect(words.where(difficulty.allows).length, greaterThanOrEqualTo(6),
+            reason: '$category ${difficulty.label}');
+      }
+    }
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'difficulty.dart';
 import 'word_categories.dart';
 
 class WordManager {
@@ -9,6 +10,9 @@ class WordManager {
 
   /// The category to pick words from, or null to use all of them.
   String? selectedCategory;
+
+  /// Limits the word length.
+  Difficulty difficulty = Difficulty.easy;
 
   String _currentCategory = '';
   String _currentWord = '';
@@ -27,7 +31,8 @@ class WordManager {
         if (selectedCategory == null || entry.key == selectedCategory)
           for (final word in entry.value)
             // Avoid showing the same word twice in a row.
-            if (word != _currentWord) (category: entry.key, word: word),
+            if (difficulty.allows(word) && word != _currentWord)
+              (category: entry.key, word: word),
     ];
     final next = candidates[_random.nextInt(candidates.length)];
     _currentCategory = next.category;
