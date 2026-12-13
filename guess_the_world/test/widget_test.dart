@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:guess_the_world/achievements.dart';
+import 'package:guess_the_world/achievements_screen.dart';
 import 'package:guess_the_world/app_theme.dart';
 import 'package:guess_the_world/confetti.dart';
 import 'package:guess_the_world/difficulty.dart';
@@ -460,6 +462,102 @@ void main() {
     await _settle(tester);
     expect(stats.played, 0);
     expect(find.text('No games yet'), findsOneWidget);
+  });
+  group('Achievements', () {
+    Set<String> ids(GameStats stats) => Achievement.unlockedBy(stats).map((a) => a.id).toSet();
+
+    test('unlock from the stats as goals are reached', () {
+      final stats = GameStats();
+      expect(ids(stats), isEmpty);
+
+      stats.recordGame(Difficulty.easy, won: true, mistakes: 2, hintsUsed: 1);
+      expect(ids(stats), {'first_win'});
+
+      stats.recordGame(Difficulty.easy, won: true, mistakes: 0, hintsUsed: 1);
+      expect(ids(stats), containsAll(['first_win', 'flawless']));
+      expect(ids(stats), isNot(contains('no_help')));
+
+      stats
+        ..recordGame(Difficulty.medium, won: true, mistakes: 1)
+        ..recordGame(Difficulty.hard, won: true, mistakes: 1);
+      expect(ids(stats), containsAll(['on_fire', 'all_rounder']));
+
+      final hardMaster = Achievement.all.firstWhere((a) => a.id == 'hard_master');
+      expect(hardMaster.progress(stats), 1);
+      expect(hardMaster.isUnlocked(stats), isFalse);
+    });
+
+    test('progress never goes past the goal', () {
+      final stats = GameStats();
+      for (var i = 0; i < 4; i++) {
+        stats.recordGame(Difficulty.easy, won: true);
+      }
+      final firstWin = Achievement.all.firstWhere((a) => a.id == 'first_win');
+      expect(firstWin.progress(stats), 1);
+    });
+
+    test('flawless and no-hint wins are saved', () async {
+      SharedPreferences.setMockInitialValues({});
+      (await GameStats.load()).recordGame(Difficulty.easy, won: true);
+      await Future<void>.delayed(Duration.zero);
+      final loaded = await GameStats.load();
+      expect(loaded.flawlessWins, 1);
+      expect(loaded.noHintWins, 1);
+    });
+  });
+
+  testWidgets('winning a first game shows the unlocked achievements', (tester) async {
+    final stats = GameStats();
+    final words = await _startGame(tester, null, stats);
+    while (words.displayWord.contains('_')) {
+      await _hint(tester);
+    }
+    expect(find.text('You Win!'), findsOneWidget);
+    expect(find.text('ACHIEVEMENT UNLOCKED'), findsNWidgets(2));
+    expect(find.text('First Win'), findsOneWidget);
+    expect(find.text('Flawless'), findsOneWidget);
+
+    // Winning again unlocks nothing new.
+    await tester.tap(find.text('Play Again'));
+    await _settle(tester);
+    while (words.displayWord.contains('_')) {
+      await _hint(tester);
+    }
+    expect(find.text('You Win!'), findsOneWidget);
+    expect(find.text('ACHIEVEMENT UNLOCKED'), findsNothing);
+  });
+
+  testWidgets('a wrong guess stops the round from being flawless', (tester) async {
+    final stats = GameStats();
+    final words = await _startGame(tester, null, stats);
+    await _guess(tester, _wrongLetter(words));
+    while (words.displayWord.contains('_')) {
+      await _hint(tester);
+    }
+    expect(find.text('First Win'), findsOneWidget);
+    expect(find.text('Flawless'), findsNothing);
+    expect(stats.flawlessWins, 0);
+  });
+
+  testWidgets('the achievements screen shows unlocked badges and progress', (tester) async {
+    final stats = GameStats();
+    await _openHome(tester, stats: stats);
+    expect(find.text('Achievements  0/${Achievement.all.length}'), findsOneWidget);
+
+    stats
+      ..recordGame(Difficulty.hard, won: true, mistakes: 1, hintsUsed: 1)
+      ..recordGame(Difficulty.hard, won: true, mistakes: 1, hintsUsed: 1);
+    await tester.pump();
+    expect(find.text('Achievements  1/${Achievement.all.length}'), findsOneWidget);
+
+    await tester.tap(find.text('Achievements  1/${Achievement.all.length}'));
+    await _settle(tester);
+    expect(find.byType(AchievementsScreen), findsOneWidget);
+    expect(find.text('1 of ${Achievement.all.length} unlocked'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Hard Mode Master'), 100);
+    expect(find.text('2/5'), findsWidgets);
   });
 }
 

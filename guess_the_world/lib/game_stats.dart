@@ -39,6 +39,8 @@ class GameStats extends ChangeNotifier {
   final Map<Difficulty, DifficultyRecord> _records = {};
   int _currentStreak = 0;
   int _bestStreak = 0;
+  int _flawlessWins = 0;
+  int _noHintWins = 0;
 
   DifficultyRecord recordFor(Difficulty difficulty) =>
       _records[difficulty] ?? const DifficultyRecord();
@@ -53,7 +55,19 @@ class GameStats extends ChangeNotifier {
   int get currentStreak => _currentStreak;
   int get bestStreak => _bestStreak;
 
-  void recordGame(Difficulty difficulty, {required bool won}) {
+  /// Wins without a single wrong guess.
+  int get flawlessWins => _flawlessWins;
+
+  /// Wins without using a hint.
+  int get noHintWins => _noHintWins;
+
+  /// Records a finished round, with how many wrong guesses and hints it took.
+  void recordGame(
+    Difficulty difficulty, {
+    required bool won,
+    int mistakes = 0,
+    int hintsUsed = 0,
+  }) {
     final old = recordFor(difficulty);
     _records[difficulty] = DifficultyRecord(
       played: old.played + 1,
@@ -61,6 +75,8 @@ class GameStats extends ChangeNotifier {
     );
     _currentStreak = won ? _currentStreak + 1 : 0;
     if (_currentStreak > _bestStreak) _bestStreak = _currentStreak;
+    if (won && mistakes == 0) _flawlessWins++;
+    if (won && hintsUsed == 0) _noHintWins++;
     _changed();
   }
 
@@ -68,6 +84,8 @@ class GameStats extends ChangeNotifier {
     _records.clear();
     _currentStreak = 0;
     _bestStreak = 0;
+    _flawlessWins = 0;
+    _noHintWins = 0;
     _changed();
   }
 
@@ -82,6 +100,8 @@ class GameStats extends ChangeNotifier {
         },
         'currentStreak': _currentStreak,
         'bestStreak': _bestStreak,
+        'flawlessWins': _flawlessWins,
+        'noHintWins': _noHintWins,
       };
 
   void _read(String saved) {
@@ -95,6 +115,8 @@ class GameStats extends ChangeNotifier {
       }
       _currentStreak = json['currentStreak'] as int? ?? 0;
       _bestStreak = json['bestStreak'] as int? ?? 0;
+      _flawlessWins = json['flawlessWins'] as int? ?? 0;
+      _noHintWins = json['noHintWins'] as int? ?? 0;
     } catch (error) {
       // Damaged saved stats must not stop the game from opening.
       debugPrint('Could not read saved stats: $error');

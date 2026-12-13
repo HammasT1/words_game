@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'achievements.dart';
+import 'achievements_screen.dart';
 import 'app_logo.dart';
 import 'app_theme.dart';
 import 'difficulty.dart';
@@ -71,6 +73,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _showStats() {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (context) => StatsScreen(stats: widget.stats),
+    ));
+  }
+
+  void _showAchievements() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => AchievementsScreen(stats: widget.stats),
     ));
   }
 
@@ -320,6 +328,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _enter(
+                    0.55,
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ListenableBuilder(
+                        listenable: widget.stats,
+                        builder: (context, _) => OutlinedButton.icon(
+                          onPressed: _showAchievements,
+                          icon: const Icon(Icons.emoji_events_rounded, color: AppColors.amber),
+                          label: Text(
+                            'Achievements  ${Achievement.unlockedBy(widget.stats).length}/${Achievement.all.length}',
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],

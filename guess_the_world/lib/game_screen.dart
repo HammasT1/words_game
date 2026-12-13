@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:math';
+import 'achievement_badge.dart';
+import 'achievements.dart';
 import 'app_theme.dart';
 import 'confetti.dart';
 import 'difficulty.dart';
@@ -33,6 +35,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late final WordManager _wordManager = widget.wordManager ?? WordManager();
   late final GameSounds _sounds = widget.sounds ?? GameSounds();
   late int _attemptsLeft = _wordManager.difficulty.attempts;
+  int _hintsUsed = 0;
   late AnimationController _controllerAnimation;
   late Animation<double> _animation;
   late final AnimationController _shakeController = AnimationController(
@@ -77,6 +80,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (_isRoundOver) return;
     setState(() {
       _wordManager.showHint();
+      _hintsUsed++;
     });
     _playFeedback(correct: true);
     _checkRoundOver();
@@ -104,17 +108,40 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _checkRoundOver() {
-    if (_isRoundOver) {
-      widget.stats?.recordGame(_wordManager.difficulty, won: _wordManager.isSolved);
-    }
+    if (!_isRoundOver) return;
+    final unlocked = _recordRound();
     if (_wordManager.isSolved) {
-      _showDialog('You Win!', 'Congratulations, you guessed the word!', confetti: true);
-    } else if (_attemptsLeft <= 0) {
-      _showDialog('You Lose!', 'The word was ${_wordManager.currentWord}.');
+      _showDialog('You Win!', 'Congratulations, you guessed the word!', confetti: true, unlocked: unlocked);
+    } else {
+      _showDialog('You Lose!', 'The word was ${_wordManager.currentWord}.', unlocked: unlocked);
     }
   }
 
-  Future<void> _showDialog(String title, String message, {bool confetti = false}) async {
+  /// Adds the finished round to the stats and returns the achievements it unlocked.
+  List<Achievement> _recordRound() {
+    final stats = widget.stats;
+    if (stats == null) return const [];
+    final before = Achievement.unlockedBy(stats);
+    final difficulty = _wordManager.difficulty;
+    stats.recordGame(
+      difficulty,
+      won: _wordManager.isSolved,
+      mistakes: difficulty.attempts - _attemptsLeft,
+      hintsUsed: _hintsUsed,
+    );
+    final unlocked = Achievement.all
+        .where((a) => !before.contains(a) && a.isUnlocked(stats))
+        .toList();
+    if (unlocked.isNotEmpty) HapticFeedback.mediumImpact();
+    return unlocked;
+  }
+
+  Future<void> _showDialog(
+    String title,
+    String message, {
+    bool confetti = false,
+    List<Achievement> unlocked = const [],
+  }) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -133,6 +160,36 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           ),
           if (confetti && !MediaQuery.disableAnimationsOf(context))
             const Positioned.fill(child: Confetti()),
+          if (unlocked.isNotEmpty)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < unlocked.length; i++)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: AchievementUnlockedBanner(
+                                title: unlocked[i].title,
+                                description: unlocked[i].description,
+                                icon: unlocked[i].icon,
+                                delay: Duration(milliseconds: 300 + 250 * i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -145,6 +202,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     setState(() {
       _wordManager.newWord();
       _attemptsLeft = _wordManager.difficulty.attempts;
+      _hintsUsed = 0;
     });
   }
 
