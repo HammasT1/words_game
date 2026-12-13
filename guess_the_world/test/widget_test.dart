@@ -6,7 +6,9 @@ import 'package:guess_the_world/confetti.dart';
 import 'package:guess_the_world/difficulty.dart';
 import 'package:guess_the_world/game_screen.dart';
 import 'package:guess_the_world/game_sounds.dart';
+import 'package:guess_the_world/home_screen.dart';
 import 'package:guess_the_world/main.dart';
+import 'package:guess_the_world/splash_screen.dart';
 import 'package:guess_the_world/word_categories.dart';
 import 'package:guess_the_world/word_manager.dart';
 
@@ -288,6 +290,9 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(const MyApp());
+    await _passSplash(tester);
+    await tester.tap(find.text('Play'));
+    await _settle(tester);
     Brightness brightness() =>
         Theme.of(tester.element(find.byType(GameScreen))).brightness;
     expect(brightness(), Brightness.dark);
@@ -296,4 +301,83 @@ void main() {
     await _settle(tester);
     expect(brightness(), Brightness.light);
   });
+
+  testWidgets('the splash screen moves on to the home screen', (tester) async {
+    await tester.pumpWidget(const MyApp());
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsNothing);
+
+    await _passSplash(tester);
+    expect(find.byType(SplashScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  testWidgets('play starts a game at the chosen difficulty and back returns home',
+      (tester) async {
+    await _openHome(tester);
+    await tester.tap(find.text('Hard'));
+    await tester.pump();
+    await tester.tap(find.text('Play'));
+    await _settle(tester);
+    expect(find.byType(GameScreen), findsOneWidget);
+    expect(find.text('Attempts Left: 3'), findsOneWidget);
+
+    // A difficulty changed during the game is kept on the home screen.
+    await tester.tap(find.text('Medium'));
+    await _settle(tester);
+    await tester.tap(find.byType(BackButton));
+    await _settle(tester);
+    expect(find.byType(GameScreen), findsNothing);
+    await tester.tap(find.text('Play'));
+    await _settle(tester);
+    expect(find.text('Attempts Left: 4'), findsOneWidget);
+  });
+
+  testWidgets('settings can mute the sound and switch dark mode', (tester) async {
+    final sounds = _FakeSounds();
+    bool? darkMode;
+    await _openHome(tester, sounds: sounds, onDarkModeChanged: (dark) => darkMode = dark);
+    await tester.tap(find.byTooltip('Settings'));
+    await _settle(tester);
+
+    await tester.tap(find.text('Sound effects'));
+    await tester.pump();
+    expect(sounds.muted, isTrue);
+
+    await tester.tap(find.text('Dark mode'));
+    await tester.pump();
+    expect(darkMode, isTrue);
+  });
+
+  testWidgets('how to play lists the rules and every difficulty', (tester) async {
+    await _openHome(tester);
+    await tester.tap(find.text('How to Play'));
+    await _settle(tester);
+    expect(find.text('Each wrong letter costs one attempt.'), findsOneWidget);
+    expect(find.text('Easy: 4–5 letters, 6 attempts'), findsOneWidget);
+    expect(find.text('Medium: 6 letters, 4 attempts'), findsOneWidget);
+    expect(find.text('Hard: 7–8 letters, 3 attempts'), findsOneWidget);
+  });
+}
+
+Future<void> _passSplash(WidgetTester tester) async {
+  await tester.pump(SplashScreen.duration);
+  await _settle(tester);
+}
+
+Future<void> _openHome(
+  WidgetTester tester, {
+  GameSounds? sounds,
+  ValueChanged<bool>? onDarkModeChanged,
+}) async {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    home: HomeScreen(
+      sounds: sounds ?? _FakeSounds(),
+      onDarkModeChanged: onDarkModeChanged,
+    ),
+  ));
+  await _settle(tester);
 }
