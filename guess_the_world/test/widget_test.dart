@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:guess_the_world/app_theme.dart';
 import 'package:guess_the_world/confetti.dart';
 import 'package:guess_the_world/difficulty.dart';
 import 'package:guess_the_world/game_screen.dart';
 import 'package:guess_the_world/game_sounds.dart';
+import 'package:guess_the_world/game_stats.dart';
 import 'package:guess_the_world/home_screen.dart';
 import 'package:guess_the_world/main.dart';
 import 'package:guess_the_world/splash_screen.dart';
+import 'package:guess_the_world/stats_screen.dart';
 import 'package:guess_the_world/word_categories.dart';
 import 'package:guess_the_world/word_manager.dart';
 
@@ -28,13 +31,13 @@ String _wrongLetter(WordManager words) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
         !words.currentWord.contains(letter) &&
         !words.usedLetters.contains(letter));
 
-Future<WordManager> _startGame(WidgetTester tester, [GameSounds? sounds]) async {
+Future<WordManager> _startGame(WidgetTester tester, [GameSounds? sounds, GameStats? stats]) async {
   tester.view.physicalSize = const Size(320, 640);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final words = WordManager()..difficulty = Difficulty.hard;
   await tester.pumpWidget(MaterialApp(
-    home: GameScreen(wordManager: words, sounds: sounds ?? _FakeSounds()),
+    home: GameScreen(wordManager: words, sounds: sounds ?? _FakeSounds(), stats: stats),
   ));
   return words;
 }
@@ -358,6 +361,106 @@ void main() {
     expect(find.text('Medium: 6 letters, 4 attempts'), findsOneWidget);
     expect(find.text('Hard: 7–8 letters, 3 attempts'), findsOneWidget);
   });
+  group('GameStats', () {
+    test('counts games, wins, win rate and streaks', () {
+      final stats = GameStats()
+        ..recordGame(Difficulty.easy, won: true)
+        ..recordGame(Difficulty.easy, won: true)
+        ..recordGame(Difficulty.hard, won: false)
+        ..recordGame(Difficulty.medium, won: true);
+      expect(stats.played, 4);
+      expect(stats.won, 3);
+      expect(stats.winRate, 75);
+      expect(stats.currentStreak, 1);
+      expect(stats.bestStreak, 2);
+      expect(stats.recordFor(Difficulty.easy).won, 2);
+      expect(stats.recordFor(Difficulty.hard).played, 1);
+      expect(stats.recordFor(Difficulty.hard).won, 0);
+
+      stats.reset();
+      expect(stats.played, 0);
+      expect(stats.winRate, 0);
+      expect(stats.bestStreak, 0);
+    });
+
+    test('are saved and loaded again', () async {
+      SharedPreferences.setMockInitialValues({});
+      (await GameStats.load())
+        ..recordGame(Difficulty.medium, won: true)
+        ..recordGame(Difficulty.medium, won: true);
+      await Future<void>.delayed(Duration.zero);
+
+      final loaded = await GameStats.load();
+      expect(loaded.recordFor(Difficulty.medium).won, 2);
+      expect(loaded.bestStreak, 2);
+      expect(loaded.currentStreak, 2);
+    });
+
+    test('damaged saved stats start empty', () async {
+      SharedPreferences.setMockInitialValues({'game_stats': 'not json'});
+      final stats = await GameStats.load();
+      expect(stats.played, 0);
+    });
+  });
+
+  testWidgets('finishing a round records it once in the stats', (tester) async {
+    final stats = GameStats();
+    final words = await _startGame(tester, null, stats);
+    for (final letter in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+        .split('')
+        .where((letter) => !words.currentWord.contains(letter))
+        .take(3)) {
+      await _guess(tester, letter);
+    }
+    expect(find.text('You Lose!'), findsOneWidget);
+    expect(stats.played, 1);
+    expect(stats.recordFor(Difficulty.hard).played, 1);
+    expect(stats.won, 0);
+
+    await tester.tap(find.text('Play Again'));
+    await _settle(tester);
+    while (words.displayWord.contains('_')) {
+      await _hint(tester);
+    }
+    expect(find.text('You Win!'), findsOneWidget);
+    expect(stats.played, 2);
+    expect(stats.won, 1);
+    expect(stats.currentStreak, 1);
+  });
+
+  testWidgets('the stats screen shows results and can reset them', (tester) async {
+    final stats = GameStats();
+    await _openHome(tester, stats: stats);
+    await tester.tap(find.text('Stats'));
+    await _settle(tester);
+    expect(find.byType(StatsScreen), findsOneWidget);
+    expect(find.text('No games yet'), findsOneWidget);
+
+    stats
+      ..recordGame(Difficulty.easy, won: true)
+      ..recordGame(Difficulty.easy, won: false)
+      ..recordGame(Difficulty.hard, won: true);
+    await _settle(tester);
+    expect(find.text('67%'), findsOneWidget);
+    expect(find.text('2 of 3 games won'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('0/0'), findsOneWidget);
+    expect(find.text('1/1'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Reset statistics'));
+    await tester.tap(find.text('Reset statistics'));
+    await _settle(tester);
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
+    expect(stats.played, 3);
+
+    await tester.tap(find.text('Reset statistics'));
+    await _settle(tester);
+    await tester.tap(find.text('Reset'));
+    await _settle(tester);
+    expect(stats.played, 0);
+    expect(find.text('No games yet'), findsOneWidget);
+  });
 }
 
 Future<void> _passSplash(WidgetTester tester) async {
@@ -368,6 +471,7 @@ Future<void> _passSplash(WidgetTester tester) async {
 Future<void> _openHome(
   WidgetTester tester, {
   GameSounds? sounds,
+  GameStats? stats,
   ValueChanged<bool>? onDarkModeChanged,
 }) async {
   tester.view.physicalSize = const Size(400, 800);
@@ -376,6 +480,7 @@ Future<void> _openHome(
   await tester.pumpWidget(MaterialApp(
     home: HomeScreen(
       sounds: sounds ?? _FakeSounds(),
+      stats: stats ?? GameStats(),
       onDarkModeChanged: onDarkModeChanged,
     ),
   ));

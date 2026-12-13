@@ -6,17 +6,21 @@ import 'app_theme.dart';
 import 'confetti.dart';
 import 'difficulty.dart';
 import 'game_sounds.dart';
+import 'game_stats.dart';
 import 'letter_keyboard.dart';
 import 'word_manager.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.wordManager, this.sounds, this.onDarkModeChanged});
+  const GameScreen({super.key, this.wordManager, this.sounds, this.stats, this.onDarkModeChanged});
 
   /// Supplies the words; tests pass their own to control them.
   final WordManager? wordManager;
 
   /// Plays the sound effects; tests pass their own to record them.
   final GameSounds? sounds;
+
+  /// Records each finished round, when given.
+  final GameStats? stats;
 
   /// Called with the new value when the player taps the dark mode button.
   final ValueChanged<bool>? onDarkModeChanged;
@@ -100,6 +104,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _checkRoundOver() {
+    if (_isRoundOver) {
+      widget.stats?.recordGame(_wordManager.difficulty, won: _wordManager.isSolved);
+    }
     if (_wordManager.isSolved) {
       _showDialog('You Win!', 'Congratulations, you guessed the word!', confetti: true);
     } else if (_attemptsLeft <= 0) {

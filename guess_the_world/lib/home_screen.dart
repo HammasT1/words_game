@@ -4,6 +4,8 @@ import 'app_theme.dart';
 import 'difficulty.dart';
 import 'game_screen.dart';
 import 'game_sounds.dart';
+import 'game_stats.dart';
+import 'stats_screen.dart';
 import 'word_manager.dart';
 
 /// The main menu: pick a difficulty and play, or open the rules or settings.
@@ -11,12 +13,16 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.sounds,
+    required this.stats,
     this.onDarkModeChanged,
     this.createWordManager,
   });
 
   /// Shared with the game, so muting here mutes it there too.
   final GameSounds sounds;
+
+  /// The player's results; the game adds to them and the stats screen shows them.
+  final GameStats stats;
 
   /// Called with the new value when the player switches dark mode.
   final ValueChanged<bool>? onDarkModeChanged;
@@ -54,11 +60,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       builder: (context) => GameScreen(
         wordManager: words,
         sounds: widget.sounds,
+        stats: widget.stats,
         onDarkModeChanged: widget.onDarkModeChanged,
       ),
     ));
     // Keep any difficulty the player picked during the game.
     if (mounted) setState(() => _difficulty = words.difficulty);
+  }
+
+  void _showStats() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => StatsScreen(stats: widget.stats),
+    ));
   }
 
   void _showSettings() {
@@ -283,14 +296,30 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   const SizedBox(height: 14),
                   _enter(
                     0.45,
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: OutlinedButton.icon(
-                        onPressed: _showHowToPlay,
-                        icon: const Icon(Icons.help_outline_rounded),
-                        label: const Text('How to Play'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 52,
+                            child: OutlinedButton.icon(
+                              onPressed: _showHowToPlay,
+                              icon: const Icon(Icons.help_outline_rounded),
+                              label: const Text('How to Play'),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 52,
+                            child: OutlinedButton.icon(
+                              onPressed: _showStats,
+                              icon: const Icon(Icons.bar_chart_rounded),
+                              label: const Text('Stats'),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
