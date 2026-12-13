@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'game_screen.dart';
 
 void main() {
@@ -24,19 +25,8 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Guess the Word',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        scaffoldBackgroundColor: Colors.grey[100],
-        textTheme: const TextTheme(
-          headlineSmall: TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.bold),
-        ),
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: buildAppTheme(Brightness.light),
+      darkTheme: buildAppTheme(Brightness.dark),
       themeMode: _themeMode,
       home: GameScreen(onDarkModeChanged: _setDarkMode),
       debugShowCheckedModeBanner: false,

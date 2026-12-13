@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 /// An A-Z keyboard. Used letters are disabled and turn green when they are in
 /// the word, or red when they are not.
@@ -18,7 +19,7 @@ class LetterKeyboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = GameColors.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: Column(
@@ -29,7 +30,7 @@ class LetterKeyboard extends StatelessWidget {
               children: [
                 // Centers the shorter last row under the others.
                 if (row.length < 7) const Spacer(),
-                for (final letter in row.split('')) Expanded(child: _buildKey(letter, dark)),
+                for (final letter in row.split('')) Expanded(child: _buildKey(letter, colors)),
                 if (row.length < 7) const Spacer(),
               ],
             ),
@@ -38,23 +39,25 @@ class LetterKeyboard extends StatelessWidget {
     );
   }
 
-  Widget _buildKey(String letter, bool dark) {
+  Widget _buildKey(String letter, GameColors colors) {
     return Padding(
       padding: const EdgeInsets.all(3),
       child: ElevatedButton(
         key: ValueKey('key-$letter'),
         onPressed: usedLetters.contains(letter) ? null : () => onLetter(letter),
         style: ElevatedButton.styleFrom(
-          backgroundColor: dark ? Colors.blueGrey[700] : Colors.white,
-          foregroundColor: dark ? Colors.white : Colors.blue[900],
-          disabledBackgroundColor: word.contains(letter) ? Colors.green[700] : Colors.red[700],
+          backgroundColor: colors.key,
+          foregroundColor: colors.keyText,
+          disabledBackgroundColor: word.contains(letter) ? AppColors.correct : AppColors.wrong,
           disabledForegroundColor: Colors.white,
-          minimumSize: const Size(0, 44),
+          elevation: 2,
+          shadowColor: AppColors.indigo.withValues(alpha: 0.25),
+          minimumSize: const Size(0, 46),
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
-        child: Text(letter, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        child: Text(letter, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       ),
     );
   }

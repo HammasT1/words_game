@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:guess_the_world/app_theme.dart';
 import 'package:guess_the_world/confetti.dart';
 import 'package:guess_the_world/difficulty.dart';
 import 'package:guess_the_world/game_screen.dart';
@@ -154,9 +155,9 @@ void main() {
     await _guess(tester, 'A');
     await _guess(tester, 'Z');
     expect(button('A').onPressed, isNull);
-    expect(color('A'), Colors.green[700]);
+    expect(color('A'), AppColors.correct);
     expect(button('Z').onPressed, isNull);
-    expect(color('Z'), Colors.red[700]);
+    expect(color('Z'), AppColors.wrong);
     expect(button('B').onPressed, isNotNull);
 
     // Tapping a used letter again costs nothing.
